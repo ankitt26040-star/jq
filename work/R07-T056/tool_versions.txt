@@ -1,5 +1,5 @@
 git: git version 2.54.0 (Apple Git-157)
-gh: unavailable (rc=1)
+gh: gh version 2.101.0 (2026-09-15)
 jq: jq-1.8.2
 grep: ggrep (GNU grep) 3.12
 bats: Bats 1.14.0

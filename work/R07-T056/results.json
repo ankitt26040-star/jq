@@ -39,7 +39,8 @@
   "self_tests": {
     "zero_test_caught": "PASS",
     "nonzero_exit_caught": "PASS",
-    "assertion_failure_caught": "PASS"
+    "assertion_failure_caught": "PASS",
+    "wrong_output_caught": "PASS"
   },
   "cases": [
     {

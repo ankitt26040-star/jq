@@ -276,6 +276,20 @@ def run_self_tests(
     else:
         raise CheckFailure("Self-test failed: assertion failure was not caught")
 
+    # 4. Wrong output (valid jq exiting 0, but wrong lyrics -> bats assert_equal fails)
+    with tempfile.NamedTemporaryFile("w", suffix=".jq", delete=False, encoding="utf-8") as tf:
+        tf.write("[]\n")
+        wrong_jq = Path(tf.name)
+    try:
+        try:
+            run_validator_in_copy(repo_root, wrong_jq, env, expected_count)
+        except CheckFailure:
+            results["wrong_output_caught"] = "PASS"
+        else:
+            raise CheckFailure("Self-test failed: wrong output was not caught")
+    finally:
+        wrong_jq.unlink(missing_ok=True)
+
     return results
 
 
