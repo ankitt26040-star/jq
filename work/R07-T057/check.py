@@ -12,7 +12,23 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import tomllib
+
+
+def count_enabled_toml_entries(toml_text: str) -> int:
+    """Count enabled [section] entries in tests.toml without tomllib (Python <3.11)."""
+    sections: list[bool] = []
+    for raw_line in toml_text.splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if re.match(r"^\[[^\]]+\]\s*(?:#.*)?$", line):
+            sections.append(True)
+        elif sections:
+            if re.match(r"^include\s*=\s*false(?:\s*(?:#.*)?)$", line):
+                sections[-1] = False
+            elif re.match(r"^include\s*=\s*true(?:\s*(?:#.*)?)$", line):
+                sections[-1] = True
+    return sum(1 for enabled in sections if enabled)
 
 
 def build_env() -> dict[str, str]:
@@ -198,11 +214,8 @@ def main() -> int:
         # Derive expected test count from @test entries and enabled tests.toml entries.
         bats_text = test_path.read_text(encoding="utf-8")
         bats_test_count = len(re.findall(r"^@test\s+", bats_text, flags=re.MULTILINE))
-        toml_data = tomllib.loads(toml_path.read_text(encoding="utf-8"))
-        enabled_toml_count = sum(
-            1
-            for entry in toml_data.values()
-            if isinstance(entry, dict) and entry.get("include", True) is not False
+        enabled_toml_count = count_enabled_toml_entries(
+            toml_path.read_text(encoding="utf-8")
         )
         counts_match = bats_test_count == enabled_toml_count and bats_test_count > 0
         checks["test_count_derivation"] = {
@@ -271,34 +284,60 @@ def main() -> int:
         if not tap_ok:
             overall_ok = False
 
-        # Assert learner stub is still unsolved and byte-identical to HEAD.
+        # Assert learner stub is still unsolved and byte-identical to the merge-base with org main.
         stub_bytes = solution_path.read_bytes()
         stub_text = stub_bytes.decode("utf-8")
         has_placeholder = "Remove this line and implement your solution" in stub_text
-        git_show = subprocess.run(
-            ["git", "show", f"HEAD:{exercise_rel / solution_rel}"],
-            cwd=str(repo_root),
-            capture_output=True,
-            check=False,
+        fetch_proc = run_cmd(
+            ["git", "fetch", "https://github.com/s-and-ai-ru-6/jq.git", "main"],
+            cwd=repo_root,
+            env=env,
         )
-        identical_to_base = git_show.returncode == 0 and stub_bytes == git_show.stdout
+        org_main_ref = "FETCH_HEAD" if fetch_proc.returncode == 0 else "upstream/main"
+        merge_base_proc = run_cmd(
+            ["git", "merge-base", "HEAD", org_main_ref],
+            cwd=repo_root,
+            env=env,
+        )
+        merge_base_sha = (
+            merge_base_proc.stdout.strip() if merge_base_proc.returncode == 0 else ""
+        )
+        if not merge_base_sha:
+            identical_to_base = False
+        else:
+            git_show = subprocess.run(
+                ["git", "show", f"{merge_base_sha}:{exercise_rel / solution_rel}"],
+                cwd=str(repo_root),
+                capture_output=True,
+                check=False,
+            )
+            identical_to_base = (
+                git_show.returncode == 0 and stub_bytes == git_show.stdout
+            )
         stub_run = run_cmd(
             ["jq", "-r", "-f", str(solution_path)],
             env=env,
             input_text='{"planet": "Earth", "seconds": 1000000000}\n',
         )
         stub_exits_nonzero = stub_run.returncode != 0
-        stub_ok = has_placeholder and identical_to_base and stub_exits_nonzero
+        stub_ok = (
+            bool(merge_base_sha)
+            and has_placeholder
+            and identical_to_base
+            and stub_exits_nonzero
+        )
         checks["learner_stub_unsolved"] = {
             "input": str(solution_rel),
             "expected": {
+                "merge_base_found": True,
                 "has_placeholder": True,
-                "identical_to_base_commit": True,
+                "identical_to_merge_base": True,
                 "exits_nonzero": True,
             },
             "actual": {
+                "merge_base_found": bool(merge_base_sha),
                 "has_placeholder": has_placeholder,
-                "identical_to_base_commit": identical_to_base,
+                "identical_to_merge_base": identical_to_base,
                 "returncode": stub_run.returncode,
                 "exits_nonzero": stub_exits_nonzero,
             },

@@ -64,13 +64,15 @@
     "learner_stub_unsolved": {
       "input": "space-age.jq",
       "expected": {
+        "merge_base_found": true,
         "has_placeholder": true,
-        "identical_to_base_commit": true,
+        "identical_to_merge_base": true,
         "exits_nonzero": true
       },
       "actual": {
+        "merge_base_found": true,
         "has_placeholder": true,
-        "identical_to_base_commit": true,
+        "identical_to_merge_base": true,
         "returncode": 5,
         "exits_nonzero": true
       },
